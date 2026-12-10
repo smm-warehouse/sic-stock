@@ -770,7 +770,7 @@ async function finish(){
     await stopCam();
     const r = await gs('finishSlip', S.slip, S.emp.code, S.emp.name, S.startedAt), t = r.tot;
     lsSet('pick_start_' + S.slip, ''); lsSet('pick_f_' + S.slip, ''); lsSet('pick_closed_' + S.slip, '');
-    $('sumBody').innerHTML = `${r.editNo ? `<div class="editbar">💾 บันทึกการแก้ไขครั้งที่ ${r.editNo} แล้ว · ไฟล์สรุป/ไฟล์ขาออกอัปเดตทับของเดิม</div>` : ''}<p class="muted">ใบหยิบ ${esc(S.title||S.slip)} · ${esc(S.emp.name)} · ใช้เวลา ${t.minutes} นาที</p>
+    $('sumBody').innerHTML = `${r.pack ? `<div class="editbar">📦 ${esc(r.pack).replace(/(https:\/\/\S+)/, '<a href="$1" target="_blank" rel="noopener">เปิดไฟล์</a>')}</div>` : ''}${r.editNo ? `<div class="editbar">💾 บันทึกการแก้ไขครั้งที่ ${r.editNo} แล้ว · ไฟล์สรุป/ไฟล์ขาออกอัปเดตทับของเดิม</div>` : ''}<p class="muted">ใบหยิบ ${esc(S.title||S.slip)} · ${esc(S.emp.name)} · ใช้เวลา ${t.minutes} นาที</p>
       <div class="sumgrid">
         <div class="g"><b>${t.got}</b>หยิบได้ (เล่ม)</div><div class="r"><b>${t.miss}</b>ขาด (เล่ม)</div>
         <div><b>${t.pct}%</b>ความครบ (จาก ${t.qty})</div><div class="r"><b>${t.linesMiss}</b>รายการที่ขาด</div>
@@ -875,7 +875,7 @@ function dashRender(){
   if (f.q) chips.push(`<span class="chip" data-c="dQ">ค้นหา: ${esc(f.q)} ✕</span>`);
   $('dChips').innerHTML = chips.join('') + (chips.length ? ' <span class="muted">กดชิปเพื่อล้างตัวกรอง</span>' : '');
   $('dChips').querySelectorAll('.chip').forEach(c => c.onclick = () => { $(c.dataset.c).value = ''; dashRender(); });
-  const T = [['sum','ภาพรวม'],['prod','🔎 ค้นหาสินค้า'],['wh','คลัง'],['emp','พนักงาน'],['slip','ใบหยิบ'],['miss','รายการขาด'],['work','เวลาทำงาน']];
+  const T = [['sum','ภาพรวม'],['prod','🔎 ค้นหาสินค้า'],['wh','คลัง'],['emp','พนักงาน'],['slip','ใบหยิบ'],['miss','รายการขาด'],['work','เวลาทำงาน'],['pack','📦 รอบแพ็ค']];
   $('dTabs').innerHTML = T.map(([k,l]) => `<button class="${DS.tab===k?'on':''}" data-t="${k}">${l}</button>`).join('') + `<button data-t="csv" style="margin-left:auto">⬇ CSV ตารางนี้</button>`;
   $('dTabs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.t === 'csv') return dashCsv(); DS.tab = b.dataset.t; dashRender(); });
   const q = sum(V.items,'q'), g = sum(V.items,'g'), sec = sum(V.segs,'sec'), nb = sum(V.bad,'n');
@@ -885,6 +885,7 @@ function dashRender(){
     ['วินาที / เล่ม', !f.prodQ && g && sec ? nf(sec / g) : '–'], ['ยิงผิด', f.prodQ ? '–' : nf(nb) + ' ครั้ง']];
   let h = (f.prodQ ? '<p class="dnote">กำลังค้นหาสินค้า: ตัวเลขเวลา/ยิงผิดไม่แสดง เพราะระบบเก็บเวลาเป็นรายใบ ไม่ใช่รายสินค้า</p>' : '') + `<div class="dk">${kpi.map(([l,v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>`;
   const tab = DS.tab;
+  if (tab === 'pack') { $('dBody').innerHTML = '<div class="dcard" id="packBox"><p class="muted">กำลังโหลดรอบแพ็ค…</p></div>'; return packLoad(); }
   if (tab === 'sum') h += dashSum(V); else if (tab === 'wh') h += dashWh(V); else if (tab === 'emp') h += dashEmp(V);
   else if (tab === 'prod') h += dashProd(V); else if (tab === 'slip') h += dashSlip(V); else if (tab === 'miss') h += dashMiss(V); else h += dashWork(V);
   h += `<p class="dnote">ข้อมูล ณ ${esc(D.raw.gen)}${D.raw.archived ? ' · รวมไฟล์เก็บถาวรแล้ว' : ''} · เวลาหยิบจริง = รวมช่วงห่างระหว่างการยิง/กรอก (ห่างเกิน ${D.raw.idle} นาที = พัก ไม่นับ) · เล่มของพนักงาน = คนที่บันทึกรายการนั้นล่าสุด</p>`;
@@ -901,6 +902,28 @@ function dtable(id, cols, rows, opt){
   h += `</tbody>${opt.foot ? `<tfoot><tr>${cols.map(c => `<td class="${num(c)?'n':''}">${cell(c, opt.foot)}</td>`).join('')}</tr></tfoot>` : ''}</table>`;
   if (opt.click) DS.click = DS.click || {}, DS.click[id] = opt.click;
   return h;
+}
+/* ---------- 📦 รอบแพ็ค (v1.29): ไฟล์ตัดสินใจ + ปิดรอบ ---------- */
+async function packLoad(){
+  const box = $('packBox'); if (!box) return;
+  try {
+    const L = await gs('packRounds', S.emp.code);
+    box.innerHTML = `<h2>📦 รอบแพ็ค ${L.length} รอบ <button id="pkRe" style="width:auto;padding:4px 12px;margin-left:8px">🔄 โหลดใหม่</button></h2>
+      <p class="dnote">ขั้นตอน: ทุกใบในรอบจบ → ระบบสร้างไฟล์ ⚖️ ตัดสินใจให้เอง (หรือกด "ไฟล์ตัดสินใจ") → หัวหน้าแก้แถวเหลือง + ✅ Confirm ครบ → กด "ปิดรอบ" (ต้องใช้ PIN แอดมิน) → ยอดเหลือเข้า 🗃 คลังสะสม</p>` +
+      (L.length ? `<div style="overflow:auto"><table class="dt"><thead><tr><th>รอบใหญ่</th><th>วันที่</th><th>ใบหยิบจบ</th><th>แพ็ค</th><th>สถานะ</th><th></th></tr></thead><tbody>` +
+      L.map(x => `<tr><td>${esc(x.round)}</td><td>${esc(x.date)}</td><td>${x.done}/${x.slips}</td><td>${x.packs} แบบ · ${x.sets} ชุด</td>
+        <td>${x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก (แพ็คไม่ตรง)' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ'}</td>
+        <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed || x.locked ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<p class="muted">ยังไม่มีรอบที่มีแพ็ค</p>');
+    $('pkRe').onclick = () => packLoad();
+    box.querySelectorAll('button[data-f]').forEach(b => b.onclick = async () => {
+      const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังสร้าง…';
+      try { const r = await gs('roundFile', pin, b.dataset.f, S.emp.code); window.open(r.url, '_blank'); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; } });
+    box.querySelectorAll('button[data-c]').forEach(b => b.onclick = async () => {
+      if (!confirm('ปิดรอบ ' + b.dataset.c + ' ?\nหลังปิด: บันทึกยอดแพ็คจริง + หักเข้าคลังสะสม · ใบหยิบในรอบแก้ได้เฉพาะหัวหน้า')) return;
+      const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังปิด…';
+      try { const r = await gs('closeRound', pin, b.dataset.c, S.emp.code); alert('✅ ปิดรอบแล้ว\nแพ็คได้รวม ' + r.total + ' ชุด\n' + r.txt); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; b.textContent = '✅ ปิดรอบ'; } });
+  } catch (e) { box.innerHTML = '<p class="muted">❌ ' + esc(e.message || e) + '</p>'; }
 }
 function dashBind(){
   document.querySelectorAll('#dBody table.dt').forEach(t => {
@@ -1064,13 +1087,20 @@ function parseSlip(a){
   const hi = a.findIndex(r => r.some(c => String(c).trim()==='รหัสสินค้า') && r.some(c => String(c).trim()==='รวม'));
   if (hi < 0) return null;
   const h = a[hi].map(c => String(c).trim()), ix = n => h.indexOf(n);
-  const c = { no:ix('ลำดับ'), code:ix('รหัสสินค้า'), full:ix('รายการ'), vol:ix('เล่มที่'), qty:ix('รวม'), loc:ix('ที่ตั้งสินค้า'), slip:ix('รอบใบจัด') };
+  const ixa = ns => { for (const n of ns){ const k = h.findIndex(x => x.toLowerCase()===n.toLowerCase()); if (k>=0) return k; } return -1; };
+  const c = { no:ix('ลำดับ'), code:ix('รหัสสินค้า'), full:ixa(['รายการ','ชื่อสินค้า']), vol:ix('เล่มที่'), qty:ix('รวม'), loc:ix('ที่ตั้งสินค้า'), slip:ix('รอบใบจัด'),
+    bc:ixa(['barcode','บาร์โค้ด']), wh:ixa(['โกดัง','คลัง']), z:ix('โซน'), rw:ix('แถว'), g:ix('กอง') };
   if (c.code<0 || c.qty<0) return null;
+  const T = x => String(x==null?'':x).trim();
+  const locOf = r => c.loc>=0 ? T(r[c.loc]) : (c.wh>=0 ? [c.wh,c.z,c.rw,c.g].map(i => (i>=0 && T(r[i])) || '-').join(',') : '-,-,-,-');
+  const bcOf = r => { const b = c.bc<0 ? '' : T(r[c.bc]).replace(/\//g,''); return /^\d{6,14}$/.test(b) ? b : ''; };
   const chCols = []; for (let i = (c.vol>=0?c.vol:c.full) + 1; i < c.qty; i++) if (h[i]) chCols.push(i);   // ช่องทาง เช่น Lnw · YK.COM · YK · ข.ขาด · ข.PA · ฝากขาย · รอแพ็ค · อื่นๆ
   const rows = []; let slip = '';
   a.slice(hi+1).forEach(r => {
-    if (!/^\d+$/.test(String(r[c.no<0?0:c.no]).trim()) || !String(r[c.code]).trim()) return;
-    rows.push({ code:String(r[c.code]).trim(), full:String(r[c.full]||'').trim(), vol:String(c.vol<0?'':r[c.vol]).trim(), qty:(Number(String(r[c.qty]).replace(/,/g,''))||0) || chCols.reduce((t,i)=>t+(Number(String(r[i]).replace(/,/g,''))||0),0), loc:c.loc<0?'-,-,-,-':String(r[c.loc]).trim(),
+    if ((c.no>=0 && !/^\d+$/.test(T(r[c.no]))) || !T(r[c.code])) return;
+    const qty = (Number(String(r[c.qty]).replace(/,/g,''))||0) || chCols.reduce((t,i)=>t+(Number(String(r[i]).replace(/,/g,''))||0),0);
+    if (c.no<0 && !qty) return;
+    rows.push({ code:T(r[c.code]), full:c.full<0?'':T(r[c.full]), vol:c.vol<0?'':T(r[c.vol]), qty, loc:locOf(r), bc:bcOf(r),
       split: chCols.map(i => [h[i], Number(String(r[i]).replace(/,/g,''))||0]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ') });
     if (!slip && c.slip>=0) slip = String(r[c.slip]).trim();
   });
