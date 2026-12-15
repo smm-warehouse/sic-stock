@@ -911,8 +911,8 @@ async function packLoad(){
     box.innerHTML = `<h2>📦 รอบแพ็ค ${L.length} รอบ <button id="pkRe" style="width:auto;padding:4px 12px;margin-left:8px">🔄 โหลดใหม่</button></h2>
       <p class="dnote">ขั้นตอน: ทุกใบในรอบจบ → ระบบสร้างไฟล์ ⚖️ ตัดสินใจให้เอง (หรือกด "ไฟล์ตัดสินใจ") → หัวหน้าแก้แถวเหลือง + ✅ Confirm ครบ → กด "ปิดรอบ" (ต้องใช้ PIN แอดมิน) → ยอดเหลือเข้า 🗃 คลังสะสม</p>` +
       (L.length ? `<div style="overflow:auto"><table class="dt"><thead><tr><th>รอบใหญ่</th><th>วันที่</th><th>ใบหยิบจบ</th><th>แพ็ค</th><th>สถานะ</th><th></th></tr></thead><tbody>` +
-      L.map(x => `<tr><td>${esc(x.round)}</td><td>${esc(x.date)}</td><td>${x.done}/${x.slips}</td><td>${x.packs} แบบ · ${x.sets} ชุด</td>
-        <td>${x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก (แพ็คไม่ตรง)' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ'}</td>
+      L.map(x => `<tr><td>${esc(x.round)}</td><td>${esc(x.date)}</td><td>${x.done}/${x.slips}</td><td>${x.packs} แบบ · ${x.sets} ชุด${x.nWarn ? `<br><details><summary style="cursor:pointer;color:#f59e0b">⚠ ไม่ตรง ${x.nWarn} รหัส (ไม่ล็อก)</summary><small>${(x.warn || []).map(esc).join('<br>')}${x.nWarn > 10 ? '<br>…' : ''}</small></details>` : ''}</td>
+        <td>${x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก: ' + (x.issues || []).map(esc).join('<br>') + '<br><small class="muted">แก้: วางไฟล์/โฟลเดอร์แพ็คของรอบนี้ แล้วกดเมนู 📥 นำเข้า + 📦 ตรวจรอบแพ็ค ในชีตหลัก</small>' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ'}</td>
         <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed || x.locked ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
       '</tbody></table></div>' : '<p class="muted">ยังไม่มีรอบที่มีแพ็ค</p>');
     $('pkRe').onclick = () => packLoad();
