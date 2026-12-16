@@ -61,8 +61,13 @@ details input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--li
   <h2>⚖️ รอบแพ็คล่าสุด <button id="btnReload" style="margin-left:6px;font-size:13px;padding:2px 10px">🔄 โหลดใหม่</button></h2>
   <div id="rounds"><div class="note">กำลังโหลด…</div></div>
 
-  <h2>📊 รายงาน <span class="d">(หัวหน้า · ใส่ PIN)</span> <button id="btnRep" style="margin-left:6px;font-size:13px;padding:2px 10px">🔒 เปิดรายงาน</button></h2>
-  <div id="reports"><div class="note">กด 🔒 เปิดรายงาน แล้วใส่ PIN แอดมิน → ขึ้นลิงก์ ✂️ สินค้าโดนตัดใบเบิก · 📦 ใบเบิกค้างส่ง · ⚠️ ส่งแล้วเหลือน้อย พร้อมเวลาอัปเดตล่าสุด</div></div>
+  <h2>📊 รายงาน <span class="d">(กดแล้วใส่ PIN แอดมิน)</span></h2>
+  <div class="grid" id="reports">
+    <a class="card rep" data-rep="0" href="#" rel="noopener"><div class="ic">✂️</div><div><div class="t">สินค้าโดนตัดใบเบิก</div><div class="d">สินค้าที่ถูกตัดออกจากใบเบิก</div><div class="d st"></div></div></a>
+    <a class="card rep" data-rep="1" href="#" rel="noopener"><div class="ic">📦</div><div><div class="t">ใบเบิกค้างส่ง (ทุกช่องทาง)</div><div class="d">ใบเบิกที่ยังส่งไม่ครบ</div><div class="d st"></div></div></a>
+    <a class="card rep" data-rep="2" href="#" rel="noopener"><div class="ic">⚠️</div><div><div class="t">ส่งแล้วเหลือน้อยตามเกณฑ์</div><div class="d">เตือนของใกล้หมดหลังส่ง</div><div class="d st"></div></div></a>
+  </div>
+  <div class="note d" id="repMsg" style="display:none"></div>
 
   <h2>📝 ลำดับงานรอบแพ็ค</h2>
   <ol class="steps">
@@ -119,26 +124,35 @@ async function load(){
 $('btnReload').onclick = () => { $('rounds').innerHTML = '<div class="note">กำลังโหลด…</div>'; load(); };
 $('btnCfg').onclick = () => { ls.set('pick_api', $('cfgApi').value.trim()); ls.set('pick_key', $('cfgKey').value.trim()); load(); };
 const ss_ = { get(k){ try{ return sessionStorage.getItem(k)||''; }catch(e){ return ''; } }, set(k,v){ try{ sessionStorage.setItem(k,v); }catch(e){} }, del(k){ try{ sessionStorage.removeItem(k); }catch(e){} } };
-async function loadReports(ask){
-  const api = ls.get('pick_api'), key = ls.get('pick_key'), box = $('reports');
-  if (!api) { box.innerHTML = '<div class="note">เครื่องนี้ยังไม่ได้ตั้งค่าการเชื่อม → ตั้งค่าก่อน (⚙ ด้านล่าง)</div>'; return; }
-  let pin = ss_.get('hub_pin');
-  if (!pin && ask) { pin = (prompt('ใส่ PIN แอดมิน เพื่อเปิดรายงาน') || '').trim(); }
-  if (!pin) return;
-  box.innerHTML = '<div class="note">กำลังโหลดรายงาน…</div>';
-  try {
-    const r = await fetch(api, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ fn:'hubReports', args:[pin], key }) });
-    const j = await r.json(); if (!j.ok) throw new Error(j.error);
-    ss_.set('hub_pin', pin);
-    const L = (j.data && j.data.list) || [];
-    box.innerHTML = '<div class="grid">' + L.map(x => {
-      const old = x.ageH != null && x.ageH > 24, when = x.err ? '<span class="bad">เปิดไฟล์ไม่ได้: ' + esc(x.err) + '</span>'
-        : '<span class="' + (old ? 'warn' : 'ok') + '">อัปเดตล่าสุด ' + esc(x.at || '-') + (old ? ' · เกิน 24 ชม.' : '') + '</span>';
-      return '<a class="card" href="' + esc(x.url) + '" target="_blank" rel="noopener"><div class="ic">' + esc(x.icon) + '</div><div><div class="t">' + esc(x.name) + '</div><div class="d">' + esc(x.desc) + '</div><div class="d">' + when + '</div></div></a>';
-    }).join('') + '</div><div class="note d">เช็คเมื่อ ' + esc((j.data || {}).at || '') + ' · สิทธิ์เปิดไฟล์ต้องแชร์ให้แต่ละคนใน Google Drive</div>';
-  } catch (e) { ss_.del('hub_pin'); box.innerHTML = '<div class="note bad">เปิดรายงานไม่ได้: ' + esc(e.message) + '</div>'; }
+let REP = null;
+function paintReports(){
+  document.querySelectorAll('a.rep').forEach(el => { const x = REP && REP.list[+el.dataset.rep], st = el.querySelector('.st');
+    if (!x) { el.href = '#'; el.removeAttribute('target'); st.innerHTML = '🔒 กดเพื่อใส่ PIN'; return; }
+    if (x.err) { el.href = '#'; st.innerHTML = '<span class="bad">เปิดไฟล์ไม่ได้: ' + esc(x.err) + '</span>'; return; }
+    const old = x.ageH != null && x.ageH > 24; el.href = x.url; el.target = '_blank';
+    st.innerHTML = '<span class="' + (old ? 'warn' : 'ok') + '">อัปเดตล่าสุด ' + esc(x.at || '-') + (old ? ' · เกิน 24 ชม.' : '') + '</span>'; });
 }
-$('btnRep').onclick = () => loadReports(true);
+async function fetchReports(pin){
+  const api = ls.get('pick_api'), key = ls.get('pick_key');
+  if (!api) throw new Error('เครื่องนี้ยังไม่ได้ตั้งค่าการเชื่อม → เปิดลิงก์พนักงาน 1 ครั้ง หรือกด ⚙ ด้านล่าง');
+  const r = await fetch(api, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ fn:'hubReports', args:[pin], key }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error); return j.data;
+}
+document.querySelectorAll('a.rep').forEach(el => el.addEventListener('click', async ev => {
+  if (REP && REP.list[+el.dataset.rep] && !REP.list[+el.dataset.rep].err) return;   // ปลดล็อกแล้ว → เปิดลิงก์ตามปกติ
+  ev.preventDefault();
+  const pin = (prompt('ใส่ PIN แอดมิน เพื่อเปิดรายงาน') || '').trim(); if (!pin) return;
+  const w = window.open('about:blank', '_blank');
+  const msg = $('repMsg'); msg.style.display = ''; msg.className = 'note d'; msg.textContent = 'กำลังเปิดรายงาน…';
+  try {
+    REP = await fetchReports(pin); ss_.set('hub_pin', pin); paintReports();
+    const x = REP.list[+el.dataset.rep];
+    if (!x || x.err) throw new Error(x ? x.err : 'ไม่พบรายงานนี้');
+    if (w) { w.location.href = x.url; msg.style.display = 'none'; } else msg.textContent = '✅ ปลดล็อกแล้ว → กดการ์ดอีกครั้งเพื่อเปิด';
+  } catch (e) { if (w) w.close(); ss_.del('hub_pin'); msg.className = 'note bad'; msg.textContent = 'เปิดรายงานไม่ได้: ' + e.message; }
+}));
+async function loadReports(){ paintReports(); const pin = ss_.get('hub_pin'); if (!pin) return;
+  try { REP = await fetchReports(pin); paintReports(); } catch (e) { ss_.del('hub_pin'); REP = null; paintReports(); } }
 load();
 loadReports(false);
 </script>
