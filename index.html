@@ -61,13 +61,16 @@ details input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--li
   <h2>⚖️ รอบแพ็คล่าสุด <button id="btnReload" style="margin-left:6px;font-size:13px;padding:2px 10px">🔄 โหลดใหม่</button></h2>
   <div id="rounds"><div class="note">กำลังโหลด…</div></div>
 
+  <h2>📊 รายงาน <span class="d">(หัวหน้า · ใส่ PIN)</span> <button id="btnRep" style="margin-left:6px;font-size:13px;padding:2px 10px">🔒 เปิดรายงาน</button></h2>
+  <div id="reports"><div class="note">กด 🔒 เปิดรายงาน แล้วใส่ PIN แอดมิน → ขึ้นลิงก์ ✂️ สินค้าโดนตัดใบเบิก · 📦 ใบเบิกค้างส่ง · ⚠️ ส่งแล้วเหลือน้อย พร้อมเวลาอัปเดตล่าสุด</div></div>
+
   <h2>📝 ลำดับงานรอบแพ็ค</h2>
   <ol class="steps">
     <li>วางไฟล์ใบหยิบ + โฟลเดอร์แพ็คในโฟลเดอร์ <b>งานคลังสินค้า</b> → ระบบนำเข้าเองทุก 15 นาที</li>
     <li>พนักงานหยิบผ่าน <b>หน้าหยิบสินค้า</b> จนจบทุกใบ</li>
-    <li>ระบบสร้าง <b>ไฟล์ตัดสินใจ</b> ให้เอง (ดูในรอบแพ็คด้านบน) → หัวหน้าเช็คแถวเหลือง แก้ตัวเลขถ้าจำเป็น</li>
-    <li>ติ๊ก <b>☑ Confirm</b> ทีละแถว (คอลัมน์ R) หรือ <b>☑ Confirm ทั้งหมด</b></li>
-    <li>ติ๊ก <b>📤 ส่งปิดรอบ</b> ขวาบนของไฟล์ → ระบบปิดรอบ + เล่มเหลือเข้าคลังสะสม</li>
+    <li>เปิด <b>ไฟล์ตัดสินใจ</b> (ปุ่มในรอบแพ็คด้านบน) → เข้าหน้า <b>① ⚖️ แบ่งช่องทาง</b> ก่อน: แก้แถวเหลืองถ้าจำเป็น แล้วติ๊ก ☑ ทีละเล่ม (หรือ ☑ ทั้งหมด)</li>
+    <li>กดลิงก์ <b>➡️ ไปหน้า ② สรุปแพ็ค</b> → แพ็คเดี่ยวแค่ดูผล · เรื่องที่มีหลายแพ็ค แก้ช่องเหลือง (จำนวนชุด) จนไม่มี ❌ แล้วติ๊ก <b>☑ ยืนยันทั้งเรื่อง</b></li>
+    <li>เมื่อบรรทัดแดงบนสุดขึ้น ✅ ① ครบ · ✅ ② ครบ → ติ๊ก <b>📤 ส่งปิดรอบ</b> ขวาบนหน้า ② → ระบบปิดรอบ + เล่มเหลือเข้าคลังสะสม (ดูได้ที่ 📅 สรุปรายวัน / 📦 สรุปสต็อกรวม)</li>
   </ol>
 
   <details>
@@ -91,13 +94,15 @@ function render(h){
   const R = h.rounds || [];
   $('rounds').innerHTML = R.length ? R.map(r => {
     const st = r.closed ? '<span class="ok">🔒 ปิดแล้ว ' + esc(r.closed) + '</span>'
+      : r.building && r.building.stale ? '<span class="bad">⚠ สร้างไฟล์ค้าง (เริ่ม ' + esc(r.building.at) + ')</span>'
+      : r.building ? '<span class="warn">⏳ กำลังสร้างไฟล์… ' + r.building.min + ' นาที (ปกติ 3–5)</span>'
       : r.locked ? '<span class="bad">❌ ล็อก (แพ็คไม่ตรง)</span>'
       : r.done < r.slips ? '<span class="warn">⏳ หยิบอยู่ ' + r.done + '/' + r.slips + ' ใบ</span>'
       : '<span class="warn">⚖️ รอหัวหน้า Confirm + ส่งปิดรอบ</span>';
     return '<div class="round"><div class="top"><div><b>' + esc(r.round) + '</b> <span class="d">' + esc(r.date) + '</span></div><div>' + st + '</div></div>'
       + '<div style="margin-top:4px"><span class="chip">' + r.slips + ' ใบ</span><span class="chip">' + r.sets + ' ชุด</span>'
       + (r.url ? ' <a href="' + esc(r.url) + '" target="_blank" rel="noopener">⚖️ เปิดไฟล์ตัดสินใจ</a>' : ' <span class="d">ยังไม่มีไฟล์ตัดสินใจ (สร้างเมื่อหยิบจบทุกใบ)</span>') + '</div>'
-      + (r.conf && !r.closed ? '<div class="conf d">' + esc(r.conf) + '</div>' : '') + '</div>';
+      + (r.conf && !r.closed && !r.building ? '<div class="conf d">' + esc(r.conf) + '</div>' : '') + '</div>';
   }).join('') : '<div class="note">ยังไม่มีรอบแพ็ค</div>';
 }
 async function load(){
@@ -113,6 +118,28 @@ async function load(){
 }
 $('btnReload').onclick = () => { $('rounds').innerHTML = '<div class="note">กำลังโหลด…</div>'; load(); };
 $('btnCfg').onclick = () => { ls.set('pick_api', $('cfgApi').value.trim()); ls.set('pick_key', $('cfgKey').value.trim()); load(); };
+const ss_ = { get(k){ try{ return sessionStorage.getItem(k)||''; }catch(e){ return ''; } }, set(k,v){ try{ sessionStorage.setItem(k,v); }catch(e){} }, del(k){ try{ sessionStorage.removeItem(k); }catch(e){} } };
+async function loadReports(ask){
+  const api = ls.get('pick_api'), key = ls.get('pick_key'), box = $('reports');
+  if (!api) { box.innerHTML = '<div class="note">เครื่องนี้ยังไม่ได้ตั้งค่าการเชื่อม → ตั้งค่าก่อน (⚙ ด้านล่าง)</div>'; return; }
+  let pin = ss_.get('hub_pin');
+  if (!pin && ask) { pin = (prompt('ใส่ PIN แอดมิน เพื่อเปิดรายงาน') || '').trim(); }
+  if (!pin) return;
+  box.innerHTML = '<div class="note">กำลังโหลดรายงาน…</div>';
+  try {
+    const r = await fetch(api, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ fn:'hubReports', args:[pin], key }) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error);
+    ss_.set('hub_pin', pin);
+    const L = (j.data && j.data.list) || [];
+    box.innerHTML = '<div class="grid">' + L.map(x => {
+      const old = x.ageH != null && x.ageH > 24, when = x.err ? '<span class="bad">เปิดไฟล์ไม่ได้: ' + esc(x.err) + '</span>'
+        : '<span class="' + (old ? 'warn' : 'ok') + '">อัปเดตล่าสุด ' + esc(x.at || '-') + (old ? ' · เกิน 24 ชม.' : '') + '</span>';
+      return '<a class="card" href="' + esc(x.url) + '" target="_blank" rel="noopener"><div class="ic">' + esc(x.icon) + '</div><div><div class="t">' + esc(x.name) + '</div><div class="d">' + esc(x.desc) + '</div><div class="d">' + when + '</div></div></a>';
+    }).join('') + '</div><div class="note d">เช็คเมื่อ ' + esc((j.data || {}).at || '') + ' · สิทธิ์เปิดไฟล์ต้องแชร์ให้แต่ละคนใน Google Drive</div>';
+  } catch (e) { ss_.del('hub_pin'); box.innerHTML = '<div class="note bad">เปิดรายงานไม่ได้: ' + esc(e.message) + '</div>'; }
+}
+$('btnRep').onclick = () => loadReports(true);
 load();
+loadReports(false);
 </script>
 </body>
