@@ -22,6 +22,7 @@ a.card{display:flex;gap:12px;align-items:flex-start;background:var(--card);borde
 a.card:hover{border-color:var(--pri);transform:translateY(-1px)}
 a.card.big{border-width:2px;border-color:var(--pri)}
 a.card.off{opacity:.45;pointer-events:none}
+.no{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:12px;background:var(--pri);color:#fff;font-size:14px;font-weight:700;margin-right:8px;padding:0 6px;vertical-align:2px}
 .ic{font-size:28px;line-height:1}
 .t{font-weight:700}
 .d{color:var(--mut);font-size:13.5px}
@@ -44,28 +45,31 @@ details input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--li
   <header><div class="logo">📦</div><div><h1>SIC คลังสินค้า</h1></div></header>
   <p class="sub">หน้ารวมลิงก์ — เลือกงานที่จะทำได้เลย <span id="upd"></span></p>
 
-  <h2>👷 พนักงานหยิบสินค้า</h2>
+  <h2>🗂 เตรียมข้อมูล <span class="d">(หัวหน้า · ทำก่อนเริ่มหยิบ)</span></h2>
   <div class="grid">
-    <a class="card big" href="picking.html"><div class="ic">📱</div><div><div class="t">หน้าหยิบสินค้า</div><div class="d">เข้าระบบ → เลือกใบหยิบ → ยิงบาร์โค้ด → กดจบใบ</div></div></a>
+    <a class="card off" id="lkRoot" target="_blank" rel="noopener"><div class="ic">📂</div><div><div class="t"><span class="no">1</span>โฟลเดอร์ งานคลังสินค้า</div><div class="d">วางไฟล์ใบหยิบ + โฟลเดอร์แพ็คของรอบที่นี่ก่อน<div class="d st"></div></div></div></a>
+    <a class="card off" id="lkMain" target="_blank" rel="noopener"><div class="ic">🟢</div><div><div class="t"><span class="no">2</span>ไฟล์หลัก (Google Sheet)</div><div class="d">กดเมนู 📦 Picking → 📥 นำเข้าใบหยิบ (ดึงข้อมูลเข้าระบบ · ปกติระบบดึงเองทุก 15 นาที)<div class="d st"></div></div></div></a>
   </div>
 
-  <h2>🧑‍💼 หัวหน้า / แอดมิน</h2>
+  <h2>👷 หยิบสินค้า <span class="d">(พนักงาน)</span></h2>
   <div class="grid">
-    <a class="card" id="lkDash" href="picking.html?view=dash"><div class="ic">📊</div><div><div class="t">Dashboard</div><div class="d">ความคืบหน้าใบหยิบ · พนักงาน · ของขาด · แท็บ 📦 รอบแพ็ค (ปิดรอบ)<div class="d st"></div></div></div></a>
-    <a class="card off" id="lkMain" target="_blank" rel="noopener"><div class="ic">🟢</div><div><div class="t">ไฟล์หลัก (Google Sheet)</div><div class="d">เมนู 📦 Picking: นำเข้า · ปิดรอบ · จำลอง<div class="d st"></div></div></div></a>
-    <a class="card off" id="lkRoot" target="_blank" rel="noopener"><div class="ic">📂</div><div><div class="t">โฟลเดอร์ งานคลังสินค้า</div><div class="d">วางไฟล์ใบหยิบ / โฟลเดอร์แพ็คที่นี่<div class="d st"></div></div></div></a>
-    <a class="card off" id="lkPack" target="_blank" rel="noopener"><div class="ic">🗃</div><div><div class="t">คลังรอแพ็ค</div><div class="d">คลังสะสม · ประวัติปิดรอบ · Log<div class="d st"></div></div></div></a>
+    <a class="card big" href="picking.html"><div class="ic">📱</div><div><div class="t"><span class="no">3</span>หน้าหยิบสินค้า</div><div class="d">เข้าระบบ → เลือกใบหยิบ → ยิงบาร์โค้ด → กดจบใบ</div></div></a>
+    <a class="card" id="lkDash" href="picking.html?view=dash"><div class="ic">📊</div><div><div class="t"><span class="no">4</span>Dashboard</div><div class="d">หัวหน้าดูความคืบหน้าระหว่างหยิบ · พนักงาน · ของขาด<div class="d st"></div></div></div></a>
+  </div>
+
+  <h2>📦 หลังหยิบครบ <span class="d">(หัวหน้า)</span></h2>
+  <h2 style="font-size:15px;margin-top:4px"><span class="no">5</span>⚖️ รอบแพ็ค: เปิดไฟล์ตัดสินใจ → ปิดรอบ <button id="btnReload" style="margin-left:6px;font-size:13px;padding:2px 10px">🔄 โหลดใหม่</button></h2>
+  <div id="rounds"><div class="note">กำลังโหลด…</div></div>
+  <div class="grid" style="margin-top:10px">
+    <a class="card off" id="lkPack" target="_blank" rel="noopener"><div class="ic">🗃</div><div><div class="t"><span class="no">6</span>คลังรอแพ็ค</div><div class="d">คลังสะสม · ประวัติปิดรอบ · Log<div class="d st"></div></div></div></a>
     <a class="card off" id="lkRecipe" target="_blank" rel="noopener"><div class="ic">🧩</div><div><div class="t">สูตรแพ็ค (จาก SQL)</div><div class="d">แพ็คนี้ประกอบด้วยเล่มอะไรบ้าง<div class="d st"></div></div></div></a>
   </div>
 
-  <h2>⚖️ รอบแพ็คล่าสุด <button id="btnReload" style="margin-left:6px;font-size:13px;padding:2px 10px">🔄 โหลดใหม่</button></h2>
-  <div id="rounds"><div class="note">กำลังโหลด…</div></div>
-
   <h2>📊 รายงาน <span class="d">(กดแล้วใส่ PIN แอดมิน)</span></h2>
   <div class="grid" id="reports">
-    <a class="card rep" data-rep="0" href="#" rel="noopener"><div class="ic">✂️</div><div><div class="t">สินค้าโดนตัดใบเบิก</div><div class="d">สินค้าที่ถูกตัดออกจากใบเบิก</div><div class="d st"></div></div></a>
-    <a class="card rep" data-rep="1" href="#" rel="noopener"><div class="ic">📦</div><div><div class="t">ใบเบิกค้างส่ง (ทุกช่องทาง)</div><div class="d">ใบเบิกที่ยังส่งไม่ครบ</div><div class="d st"></div></div></a>
-    <a class="card rep" data-rep="2" href="#" rel="noopener"><div class="ic">⚠️</div><div><div class="t">ส่งแล้วเหลือน้อยตามเกณฑ์</div><div class="d">เตือนของใกล้หมดหลังส่ง</div><div class="d st"></div></div></a>
+    <a class="card rep" data-rep="0" href="#" rel="noopener"><div class="ic">✂️</div><div><div class="t"><span class="no">7</span>สินค้าโดนตัดใบเบิก</div><div class="d">สินค้าที่ถูกตัดออกจากใบเบิก</div><div class="d st"></div></div></a>
+    <a class="card rep" data-rep="1" href="#" rel="noopener"><div class="ic">📦</div><div><div class="t"><span class="no">7</span>ใบเบิกค้างส่ง (ทุกช่องทาง)</div><div class="d">ใบเบิกที่ยังส่งไม่ครบ</div><div class="d st"></div></div></a>
+    <a class="card rep" data-rep="2" href="#" rel="noopener"><div class="ic">⚠️</div><div><div class="t"><span class="no">7</span>ส่งแล้วเหลือน้อยตามเกณฑ์</div><div class="d">เตือนของใกล้หมดหลังส่ง</div><div class="d st"></div></div></a>
   </div>
   <div class="note d" id="repMsg" style="display:none"></div>
 
