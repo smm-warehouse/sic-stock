@@ -51,6 +51,7 @@
   .sp{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
   .sp span{font-size:12px;padding:1px 7px;border-radius:8px;background:var(--card2);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
   .sp span b{color:var(--tx)}
+  .who{font-size:12.5px;margin-top:3px;color:#f59e0b;font-weight:600}
   .act{grid-column:1/-1;display:flex;gap:6px;align-items:center;margin-top:6px}
   .act .ic{font-size:13px;padding:7px 9px}
   .stp{display:flex;align-items:center;gap:10px;margin-left:auto}
@@ -558,6 +559,7 @@ function applyServer(q, r){
     return;
   }
   const i = r.row ? S.items.findIndex(x => x.row === r.row) : -1;
+  if (i >= 0 && r.who) S.items[i].who = r.who;
   if (i >= 0 && !(q.type==='set' && S.queue.slice(1).some(x => x.type==='set' && x.row===r.row))) S.items[i].got = r.got;
   if (q.type==='scan' && (q.ls==='OK'||q.ls==='ครบแล้ว') && r.status==='เกินจำนวน') {
     if (q.local!=null && q.local!==i) S.items[q.local].got = Math.max(0, S.items[q.local].got-1);
@@ -599,9 +601,9 @@ function setSync(msg){ $('sync').textContent = msg || (S.queue.length ? '⏳ ร
 async function refresh(force){
   if (!S.slip || $('pPick').classList.contains('hide') || (S.queue.length && !force)) return;
   if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('qty')) return;
-  try{ const c = await gs('getCounts', S.slip); const m = {}; c.forEach(([r,g]) => m[r]=g); S.items.forEach(it => { if (m[it.row]!=null) it.got = m[it.row]; }); buildFilters(); render(); }catch(e){}
+  try{ const c = await gs('getCounts', S.slip); const m = {}; c.forEach(([r,g,by,at,code]) => m[r]={g, who:{by:by||'',at:at||0,code:code||''}}); S.items.forEach(it => { const x = m[it.row]; if (x){ it.got = x.g; it.who = x.who; } }); buildFilters(); render(); }catch(e){}
 }
-setInterval(refresh, 20000);
+setInterval(refresh, 10000);   // v1.38: 10 วิ (หลายคนหยิบคลังเดียวกันจะเห็นยอดกันเร็วขึ้น)
 
 /* ======================= ยกเลิก ======================= */
 $('btnUndo').onclick = () => {
@@ -681,6 +683,12 @@ $('photoInput').addEventListener('change', async e => {
 });
 
 /* ======================= แสดงรายการ ======================= */
+/** v1.38: คนอื่นเพิ่งหยิบแถวนี้ (ภายใน 15 นาที) → ขึ้นป้ายชื่อ กันเดินไปหยิบซ้ำ */
+function whoTag(it){
+  const w = it.who; if (!w || !w.code || !w.at || (S.emp && w.code === String(S.emp.code||'').toUpperCase())) return '';
+  const min = Math.floor((Date.now() - w.at) / 60000); if (min >= 15) return '';
+  return `<div class="who">👤 ${esc(w.by)} ${it.got>=it.q?'หยิบครบแล้ว':'กำลังหยิบ'} · ${min < 1 ? 'เมื่อสักครู่' : min + ' นาทีก่อน'}</div>`;
+}
 function render(){
   const zone = S.items.filter(it => inF(it, S.f));
   const zq = zone.reduce((a,i)=>a+i.q,0), zg = zone.reduce((a,i)=>a+Math.min(i.got,i.q),0);
@@ -697,6 +705,7 @@ function render(){
     return `<div class="item ${cls}" data-row="${it.row}"><div class="lc">📍 ${esc(it.loc)}</div>
       <div class="tt">${it.img ? `<img class="th" loading="lazy" data-a="cover" src="${esc(it.img)}" alt="" onerror="this.remove()">` : ''}<div class="t">${esc(it.t)}${it.v?' · เล่ม '+esc(it.v):''}</div><button class="ic" data-a="cam" title="สแกนด้วยกล้อง">📷</button></div><div class="n">${it.got}/${it.q}</div>
       ${it.split ? `<div class="sp">${it.split.split(' · ').map(s => { const k = s.lastIndexOf(' '); return `<span>${esc(s.slice(0,k))} <b>${esc(s.slice(k+1))}</b></span>`; }).join('')}</div>` : ''}
+      ${whoTag(it)}
       <div class="m">${it.b?esc(it.b):'<span class="nobc">ไม่มีบาร์โค้ด</span>'} · ${esc(it.code)}</div><div class="p">${it.price!==''&&it.price!=null?'฿'+Number(it.price).toLocaleString():''}</div>
       <div class="act"><button class="ic" data-a="cover">🖼 ปก</button>
         <div class="stp"><button data-a="minus">−</button><input class="qty" type="number" inputmode="numeric" min="0" max="${it.q}" value="${it.got}" data-a="qty"><button data-a="plus">+</button></div></div></div>`;
@@ -904,26 +913,46 @@ function dtable(id, cols, rows, opt){
   return h;
 }
 /* ---------- 📦 รอบแพ็ค (v1.29): ไฟล์ตัดสินใจ + ปิดรอบ ---------- */
+/* v1.34e: สร้างไฟล์ใช้ 3–5 นาที → ไม่ต้องรอปุ่ม หน้านี้เช็คสถานะเองทุก 20 วิ จนไฟล์พร้อม */
+const PB = { run: {}, seen: {}, done: {}, t: 0 };
+function pkBuildCell(x){
+  const b = x.building, loc = PB.run[x.round];
+  if (b && b.stale) return '⚠ สร้างไฟล์ค้าง (เริ่ม ' + esc(b.at) + ' นานเกิน 8 นาที) → ดู Apps Script › Executions หรือกด 🔄 อัปเดตไฟล์ อีกครั้ง';
+  if (b || loc) { const m = b ? b.min : (Date.now() - loc) / 60000;
+    return `<b style="color:#f59e0b">⏳ กำลังสร้างไฟล์… ${m.toFixed(1)} นาที</b><br><small class="muted">ปกติ 3–5 นาที · ไม่ต้องกดซ้ำ · หน้านี้เช็คเองทุก 20 วิ</small>`; }
+  if (PB.done[x.round] && x.url) return `<b style="color:#22c55e">✅ ไฟล์พร้อมแล้ว</b> → กด ⚖️ เปิดไฟล์<br><small class="muted">${esc((x.conf || '').slice(0, 60))}</small>`;
+  return null;
+}
 async function packLoad(){
   const box = $('packBox'); if (!box) return;
+  clearTimeout(PB.t);
   try {
     const L = await gs('packRounds', S.emp.code);
+    L.forEach(x => { const k = x.round; if (!PB.run[k]) return;
+      if (x.building) PB.seen[k] = 1;
+      else if (PB.seen[k]) { delete PB.run[k]; delete PB.seen[k]; PB.done[k] = 1; }                     // server เคยบอกว่ากำลังสร้าง แล้วลบสถานะ = เสร็จ
+      else if (Date.now() - PB.run[k] > 8 * 60000) { delete PB.run[k]; x.building = { stale: 1, at: '?' }; } });
     box.innerHTML = `<h2>📦 รอบแพ็ค ${L.length} รอบ <button id="pkRe" style="width:auto;padding:4px 12px;margin-left:8px">🔄 โหลดใหม่</button></h2>
       <p class="dnote">ขั้นตอน: ทุกใบในรอบจบ → ระบบสร้างไฟล์ ⚖️ ตัดสินใจให้เอง (หรือกด "ไฟล์ตัดสินใจ") → หัวหน้าแก้แถวเหลือง + ✅ Confirm ครบ → กด "ปิดรอบ" (ต้องใช้ PIN แอดมิน) → ยอดเหลือเข้า 🗃 คลังสะสม</p>` +
       (L.length ? `<div style="overflow:auto"><table class="dt"><thead><tr><th>รอบใหญ่</th><th>วันที่</th><th>ใบหยิบจบ</th><th>แพ็ค</th><th>สถานะ</th><th></th></tr></thead><tbody>` +
       L.map(x => `<tr><td>${esc(x.round)}</td><td>${esc(x.date)}</td><td>${x.done}/${x.slips}</td><td>${x.packs} แบบ · ${x.sets} ชุด${x.nWarn ? `<br><details><summary style="cursor:pointer;color:#f59e0b">⚠ ไม่ตรง ${x.nWarn} รหัส (ไม่ล็อก)</summary><small>${(x.warn || []).map(esc).join('<br>')}${x.nWarn > 10 ? '<br>…' : ''}</small></details>` : ''}</td>
-        <td>${x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก: ' + (x.issues || []).map(esc).join('<br>') + '<br><small class="muted">แก้: วางไฟล์/โฟลเดอร์แพ็คของรอบนี้ แล้วกดเมนู 📥 นำเข้า + 📦 ตรวจรอบแพ็ค ในชีตหลัก</small>' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ'}</td>
-        <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed || x.locked ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
+        <td>${pkBuildCell(x) || (x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก: ' + (x.issues || []).map(esc).join('<br>') + '<br><small class="muted">แก้: วางไฟล์/โฟลเดอร์แพ็คของรอบนี้ แล้วกดเมนู 📥 นำเข้า + 📦 ตรวจรอบแพ็ค ในชีตหลัก</small>' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ')}</td>
+        <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed || x.locked || (x.building && !x.building.stale) || PB.run[x.round] ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
       '</tbody></table></div>' : '<p class="muted">ยังไม่มีรอบที่มีแพ็ค</p>');
     $('pkRe').onclick = () => packLoad();
     box.querySelectorAll('button[data-f]').forEach(b => b.onclick = async () => {
-      const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังสร้าง…';
-      try { const r = await gs('roundFile', pin, b.dataset.f, S.emp.code); window.open(r.url, '_blank'); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; } });
+      const pin = prompt('PIN แอดมิน'); if (!pin) return; const k = b.dataset.f; b.disabled = true; b.textContent = 'สั่งสร้างแล้ว…';
+      PB.run[k] = Date.now(); delete PB.done[k];
+      gs('roundFile', pin, k, S.emp.code).then(() => { delete PB.run[k]; PB.done[k] = 1; packLoad(); })
+        .catch(e => { const net = e instanceof TypeError || /เชื่อมต่อไม่ได้/.test(String(e.message || e));   // เน็ตหลุด/รอนานเกิน → server ยังทำต่อ ให้เช็คสถานะต่อ
+          if (!net) { delete PB.run[k]; delete PB.seen[k]; alert('❌ ' + (e.message || e)); packLoad(); } });
+      setTimeout(packLoad, 8000); });
     box.querySelectorAll('button[data-c]').forEach(b => b.onclick = async () => {
       if (!confirm('ปิดรอบ ' + b.dataset.c + ' ?\nหลังปิด: บันทึกยอดแพ็คจริง + หักเข้าคลังสะสม · ใบหยิบในรอบแก้ได้เฉพาะหัวหน้า')) return;
       const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังปิด…';
       try { const r = await gs('closeRound', pin, b.dataset.c, S.emp.code); alert('✅ ปิดรอบแล้ว\nแพ็คได้รวม ' + r.total + ' ชุด\n' + r.txt); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; b.textContent = '✅ ปิดรอบ'; } });
-  } catch (e) { box.innerHTML = '<p class="muted">❌ ' + esc(e.message || e) + '</p>'; }
+    if (L.some(x => (x.building && !x.building.stale) || PB.run[x.round])) PB.t = setTimeout(() => { if ($('packBox')) packLoad(); }, 20000);
+  } catch (e) { box.innerHTML = '<p class="muted">❌ ' + esc(e.message || e) + '</p>'; if (Object.keys(PB.run).length) PB.t = setTimeout(packLoad, 20000); }
 }
 function dashBind(){
   document.querySelectorAll('#dBody table.dt').forEach(t => {

@@ -51,11 +51,11 @@ details input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--li
 
   <h2>🧑‍💼 หัวหน้า / แอดมิน</h2>
   <div class="grid">
-    <a class="card" href="picking.html?view=dash"><div class="ic">📊</div><div><div class="t">Dashboard</div><div class="d">ความคืบหน้าใบหยิบ · พนักงาน · ของขาด · แท็บ 📦 รอบแพ็ค (ปิดรอบ)</div></div></a>
-    <a class="card off" id="lkMain" target="_blank" rel="noopener"><div class="ic">🟢</div><div><div class="t">ไฟล์หลัก (Google Sheet)</div><div class="d">เมนู 📦 Picking: นำเข้า · ปิดรอบ · จำลอง</div></div></a>
-    <a class="card off" id="lkRoot" target="_blank" rel="noopener"><div class="ic">📂</div><div><div class="t">โฟลเดอร์ งานคลังสินค้า</div><div class="d">วางไฟล์ใบหยิบ / โฟลเดอร์แพ็คที่นี่</div></div></a>
-    <a class="card off" id="lkPack" target="_blank" rel="noopener"><div class="ic">🗃</div><div><div class="t">คลังรอแพ็ค</div><div class="d">คลังสะสม · ประวัติปิดรอบ · Log</div></div></a>
-    <a class="card off" id="lkRecipe" target="_blank" rel="noopener"><div class="ic">🧩</div><div><div class="t">สูตรแพ็ค (จาก SQL)</div><div class="d">แพ็คนี้ประกอบด้วยเล่มอะไรบ้าง</div></div></a>
+    <a class="card" id="lkDash" href="picking.html?view=dash"><div class="ic">📊</div><div><div class="t">Dashboard</div><div class="d">ความคืบหน้าใบหยิบ · พนักงาน · ของขาด · แท็บ 📦 รอบแพ็ค (ปิดรอบ)<div class="d st"></div></div></div></a>
+    <a class="card off" id="lkMain" target="_blank" rel="noopener"><div class="ic">🟢</div><div><div class="t">ไฟล์หลัก (Google Sheet)</div><div class="d">เมนู 📦 Picking: นำเข้า · ปิดรอบ · จำลอง<div class="d st"></div></div></div></a>
+    <a class="card off" id="lkRoot" target="_blank" rel="noopener"><div class="ic">📂</div><div><div class="t">โฟลเดอร์ งานคลังสินค้า</div><div class="d">วางไฟล์ใบหยิบ / โฟลเดอร์แพ็คที่นี่<div class="d st"></div></div></div></a>
+    <a class="card off" id="lkPack" target="_blank" rel="noopener"><div class="ic">🗃</div><div><div class="t">คลังรอแพ็ค</div><div class="d">คลังสะสม · ประวัติปิดรอบ · Log<div class="d st"></div></div></div></a>
+    <a class="card off" id="lkRecipe" target="_blank" rel="noopener"><div class="ic">🧩</div><div><div class="t">สูตรแพ็ค (จาก SQL)</div><div class="d">แพ็คนี้ประกอบด้วยเล่มอะไรบ้าง<div class="d st"></div></div></div></a>
   </div>
 
   <h2>⚖️ รอบแพ็คล่าสุด <button id="btnReload" style="margin-left:6px;font-size:13px;padding:2px 10px">🔄 โหลดใหม่</button></h2>
@@ -96,6 +96,9 @@ function setLink(id, url){ const a = $(id); if (url) { a.href = url; a.classList
 function render(h){
   setLink('lkMain', h.main); setLink('lkRoot', h.root); setLink('lkPack', h.pack); setLink('lkRecipe', h.recipe);
   $('upd').textContent = h.at ? '· อัปเดต ' + h.at : '';
+  const TL = { lkDash: ['dash', 'ยิงล่าสุด'], lkMain: ['main', 'แก้ไขล่าสุด'], lkRoot: ['root', 'นำเข้าล่าสุด'], lkPack: ['pack', 'อัปเดตล่าสุด'], lkRecipe: ['recipe', 'อัปเดตล่าสุด'] };
+  Object.keys(TL).forEach(id => { const st = $(id) && $(id).querySelector('.st'), x = (h.t || {})[TL[id][0]]; if (!st) return;
+    st.innerHTML = x ? '<span class="ok">' + TL[id][1] + ' ' + esc(x.at) + '</span>' : ''; });
   const R = h.rounds || [];
   $('rounds').innerHTML = R.length ? R.map(r => {
     const st = r.closed ? '<span class="ok">🔒 ปิดแล้ว ' + esc(r.closed) + '</span>'
