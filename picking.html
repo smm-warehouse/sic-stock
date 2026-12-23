@@ -937,7 +937,7 @@ async function packLoad(){
       (L.length ? `<div style="overflow:auto"><table class="dt"><thead><tr><th>รอบใหญ่</th><th>วันที่</th><th>ใบหยิบจบ</th><th>แพ็ค</th><th>สถานะ</th><th></th></tr></thead><tbody>` +
       L.map(x => `<tr><td>${esc(x.round)}</td><td>${esc(x.date)}</td><td>${x.done}/${x.slips}</td><td>${x.packs} แบบ · ${x.sets} ชุด${x.nWarn ? `<br><details><summary style="cursor:pointer;color:#f59e0b">⚠ ไม่ตรง ${x.nWarn} รหัส (ไม่ล็อก)</summary><small>${(x.warn || []).map(esc).join('<br>')}${x.nWarn > 10 ? '<br>…' : ''}</small></details>` : ''}</td>
         <td>${pkBuildCell(x) || (x.closed ? '🔒 ปิดแล้ว ' + esc(x.closed) : x.locked ? '❌ ล็อก: ' + (x.issues || []).map(esc).join('<br>') + '<br><small class="muted">แก้: วางไฟล์/โฟลเดอร์แพ็คของรอบนี้ แล้วกดเมนู 📥 นำเข้า + 📦 ตรวจรอบแพ็ค ในชีตหลัก</small>' : x.conf ? esc(x.conf.slice(0, 60)) : x.done < x.slips ? '⏳ ยังหยิบไม่จบ' : 'ยังไม่มีไฟล์ตัดสินใจ')}</td>
-        <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed || x.locked || (x.building && !x.building.stale) || PB.run[x.round] ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
+        <td style="white-space:nowrap">${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">⚖️ เปิดไฟล์</a> ` : ''}${x.closed ? `<button class="green" data-o="${esc(x.round)}" style="width:auto;padding:3px 8px">📤 เตรียมไฟล์เข้าระบบ</button> <button data-u="${esc(x.round)}" style="width:auto;padding:3px 8px">↩️ ยกเลิกปิดรอบ</button>` : ''}${x.closed || x.locked || (x.building && !x.building.stale) || PB.run[x.round] ? '' : `<button data-f="${esc(x.round)}" style="width:auto;padding:3px 8px">${x.url ? '🔄 อัปเดตไฟล์' : '⚖️ สร้างไฟล์'}</button> <button class="green" data-c="${esc(x.round)}" style="width:auto;padding:3px 8px" ${x.done < x.slips ? 'disabled' : ''}>✅ ปิดรอบ</button>`}</td></tr>`).join('') +
       '</tbody></table></div>' : '<p class="muted">ยังไม่มีรอบที่มีแพ็ค</p>');
     $('pkRe').onclick = () => packLoad();
     box.querySelectorAll('button[data-f]').forEach(b => b.onclick = async () => {
@@ -951,6 +951,21 @@ async function packLoad(){
       if (!confirm('ปิดรอบ ' + b.dataset.c + ' ?\nหลังปิด: บันทึกยอดแพ็คจริง + หักเข้าคลังสะสม · ใบหยิบในรอบแก้ได้เฉพาะหัวหน้า')) return;
       const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังปิด…';
       try { const r = await gs('closeRound', pin, b.dataset.c, S.emp.code); alert('✅ ปิดรอบแล้ว\nแพ็คได้รวม ' + r.total + ' ชุด\n' + r.txt); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; b.textContent = '✅ ปิดรอบ'; } });
+    // v1.40: หลังปิดรอบ → 📤 ไฟล์เข้าระบบ (1 ไฟล์ต่อใบหยิบ) · ↩️ ยกเลิกปิดรอบ (แก้แล้วปิดใหม่)
+    box.querySelectorAll('button[data-o]').forEach(b => b.onclick = async () => {
+      const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังสร้างไฟล์… (1–3 นาที)';
+      try { const r = await gs('roundOut', pin, b.dataset.o, S.emp.code);
+        modal(`<h3 style="margin:0 0 8px">📤 ไฟล์เข้าระบบ · รอบ ${esc(b.dataset.o)}</h3><p class="muted">${r.files.length} ไฟล์ (1 ไฟล์ต่อใบหยิบ) · จำนวน = หยิบได้จริงหลังแบ่งช่องทาง + แพ็คที่ทำได้</p>
+          <p><a href="${esc(r.folder)}" target="_blank" rel="noopener">📂 เปิดโฟลเดอร์ทั้งหมด</a></p>
+          <div style="max-height:50vh;overflow:auto">${r.files.map(f => `<div style="margin:4px 0">📥 <a href="${esc(f.url)}">${esc(f.name)}</a> <small class="muted">${f.rows} รายการ · ${f.qty}</small></div>`).join('')}</div>
+          ${r.warn.length ? `<p style="color:#f59e0b">⚠ ${r.warn.map(esc).join('<br>⚠ ')}</p>` : ''}<button id="mOut" style="width:100%;margin-top:8px">ปิด</button>`);
+        $('mOut').onclick = closeModal;
+      } catch (e) { alert('❌ ' + (e.message || e)); }
+      b.disabled = false; b.textContent = '📤 เตรียมไฟล์เข้าระบบ'; });
+    box.querySelectorAll('button[data-u]').forEach(b => b.onclick = async () => {
+      if (!confirm('↩️ ยกเลิกปิดรอบ ' + b.dataset.u + ' ?\nระบบจะคืนยอดคลังสะสมของรอบนี้ → กด 🔄 อัปเดตไฟล์ แก้ไฟล์ตัดสินใจ แล้วปิดรอบใหม่\n(ไฟล์เข้าระบบที่ทำไว้แล้วต้องทำใหม่หลังปิดรอบอีกครั้ง)')) return;
+      const pin = prompt('PIN แอดมิน'); if (!pin) return; b.disabled = true; b.textContent = 'กำลังยกเลิก…';
+      try { const r = await gs('undoClose', pin, b.dataset.u, S.emp.code); alert(r.msg); packLoad(); } catch (e) { alert('❌ ' + (e.message || e)); b.disabled = false; b.textContent = '↩️ ยกเลิกปิดรอบ'; } });
     if (L.some(x => (x.building && !x.building.stale) || PB.run[x.round])) PB.t = setTimeout(() => { if ($('packBox')) packLoad(); }, 20000);
   } catch (e) { box.innerHTML = '<p class="muted">❌ ' + esc(e.message || e) + '</p>'; if (Object.keys(PB.run).length) PB.t = setTimeout(packLoad, 20000); }
 }
